@@ -20,7 +20,7 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "dotnet", "/app/SteamMcp.dll", "health-check"]
-      interval: 30s
+      interval: 10s
       timeout: 5s
       retries: 3
 
