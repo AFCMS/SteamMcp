@@ -1,10 +1,36 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
+<Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>steam-mcp</ToolCommandName>
+    <PackageId>SteamMcp</PackageId>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Description>A read-only Model Context Protocol server for your Steam account.</Description>
+    <RepositoryUrl>https://github.com/AFCMS/SteamMcp</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <PackageLicenseExpression>LGPL-2.1-only</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>steam;mcp;dotnet-tool</PackageTags>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;artifacts/**</DefaultItemExcludes>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
-
+  <ItemGroup>
+    <PackageReference Include="SteamKit2" Version="3.5.0" GeneratePathProperty="true" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageReference Include="Spectre.Console" Version="0.57.2" />
+    <PackageReference Include="Spectre.Console.Cli" Version="0.57.2" />
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Update="LICENSE" Pack="true" PackagePath="/" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(PkgSteamKit2)/license.txt" Link="licenses/SteamKit2-LGPL-2.1.txt" Pack="true" PackagePath="licenses/SteamKit2-LGPL-2.1.txt" CopyToPublishDirectory="PreserveNewest" Condition="'$(PkgSteamKit2)' != ''" />
+    <None Include="$(PkgSteamKit2)/3rd party.txt" Link="licenses/SteamKit2-notices.txt" Pack="true" PackagePath="licenses/SteamKit2-notices.txt" CopyToPublishDirectory="PreserveNewest" Condition="'$(PkgSteamKit2)' != ''" />
+    <InternalsVisibleTo Include="SteamMcp.Tests" />
+  </ItemGroup>
 </Project>

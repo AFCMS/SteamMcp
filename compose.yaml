@@ -1,0 +1,28 @@
+services:
+  steam-mcp:
+    image: ${STEAM_MCP_IMAGE:-steam-mcp:local}
+    build: .
+    command: ["serve", "--transport", "http"]
+    init: true
+    environment:
+      STEAM_MCP_Host: 0.0.0.0
+      STEAM_MCP_AllowNonLoopback: "true"
+      STEAM_MCP_AllowedHosts: steam-mcp
+    ports:
+      - "127.0.0.1:${STEAM_MCP_PORT:-8080}:8080"
+    volumes:
+      - steam-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "dotnet", "/app/SteamMcp.dll", "health-check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  steam-data:

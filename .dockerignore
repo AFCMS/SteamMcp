@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!SteamMcp.csproj
+!packages.lock.json
+!Program.cs
+!README.md
+!LICENSE
+!THIRD-PARTY-NOTICES.md
+!src/
+!src/**

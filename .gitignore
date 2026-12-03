@@ -104,3 +104,10 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/linux,macos,windows,dotnetcore,visualstudiocode
+# Local packages, Compose configuration, and credentials.
+/artifacts/
+/TestResults/
+**/TestResults/
+.env
+/secrets/
+credentials.json

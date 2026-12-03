@@ -1,0 +1,225 @@
+---
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - master
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  main:
+    name: Main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      package-version: ${{ steps.version.outputs.package-version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore SteamMcp.slnx --locked-mode
+
+      - name: Compute version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            number='(0|[1-9][0-9]*)'
+            identifier='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+            pattern="^v$number\\.$number\\.$number(-$identifier(\\.$identifier)*)?$"
+            if [[ ! "$GITHUB_REF_NAME" =~ $pattern ]]; then
+              echo "::error::Release tags must be vMAJOR.MINOR.PATCH with an optional SemVer prerelease suffix."
+              exit 1
+            fi
+            version="${GITHUB_REF_NAME#v}"
+          else
+            base_version="$(dotnet msbuild SteamMcp.csproj -nologo -getProperty:VersionPrefix)"
+            if [[ -z "$base_version" ]]; then
+              echo "::error::Unable to read VersionPrefix from SteamMcp.csproj."
+              exit 1
+            fi
+            version="$base_version-ci.$GITHUB_RUN_NUMBER"
+          fi
+          echo "package-version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building SteamMcp $version"
+
+      - name: Check formatting
+        run: dotnet format SteamMcp.slnx --no-restore --verify-no-changes
+
+      - name: Build
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.package-version }}
+        run: dotnet build SteamMcp.slnx --configuration Release --no-restore -p:Version="$PACKAGE_VERSION"
+
+      - name: Test
+        run: dotnet test --solution SteamMcp.slnx --configuration Release --no-build
+
+      - name: Pack
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.package-version }}
+        run: dotnet pack SteamMcp.csproj --configuration Release --no-build --output artifacts -p:Version="$PACKAGE_VERSION"
+
+      - name: Smoke-test the packaged tool
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.package-version }}
+        run: ./scripts/smoke-tool.sh artifacts "$PACKAGE_VERSION"
+
+      - name: Upload NuGet package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nuget-package
+          path: artifacts/SteamMcp.${{ steps.version.outputs.package-version }}.nupkg
+          if-no-files-found: error
+
+  docker:
+    name: Docker
+    needs:
+      - main
+    # Fork and Dependabot pull requests cannot read the hardened image registry credentials.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    uses: docker/github-builder/.github/workflows/build.yml@484676bccc2a2e573625b1b506d935e1224ee334 # v1.21.0
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    with:
+      output: image
+      platforms: linux/amd64
+      push: ${{ github.event_name != 'pull_request' }}
+      build-args: VERSION=${{ needs.main.outputs.package-version }}
+      cache: false
+      sign: auto
+      sbom: true
+      force-compression: true
+      compression: zstd
+      compression-level: 22
+      meta-images: ghcr.io/${{ github.repository }}
+      meta-tags: |
+        type=ref,event=branch
+        type=ref,event=pr
+        type=semver,pattern={{version}}
+        type=semver,pattern={{major}}.{{minor}}
+        type=semver,pattern={{major}}
+      set-meta-annotations: true
+      set-meta-labels: true
+      labels: |
+        org.opencontainers.image.title=SteamMcp
+        org.opencontainers.image.description=Read-only MCP server for Steam accounts
+        org.opencontainers.image.authors=AFCMS <afcm.contact@gmail.com>
+        org.opencontainers.image.licenses=LGPL-2.1-only
+        org.opencontainers.image.source=https://github.com/AFCMS/SteamMcp
+        io.artifacthub.package.readme-url=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/README.md
+        io.artifacthub.package.category=skip-prediction
+        io.artifacthub.package.keywords=mcp,steam
+        io.artifacthub.package.license=LGPL-2.1-only
+        io.artifacthub.package.maintainers=[{"name":"AFCMS","email":"afcm.contact@gmail.com"}]
+      annotations: |
+        org.opencontainers.image.title=SteamMcp
+        org.opencontainers.image.description=Read-only MCP server for Steam accounts
+        org.opencontainers.image.authors=AFCMS <afcm.contact@gmail.com>
+        org.opencontainers.image.licenses=LGPL-2.1-only
+        org.opencontainers.image.source=https://github.com/AFCMS/SteamMcp
+        io.artifacthub.package.readme-url=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/README.md
+        io.artifacthub.package.category=skip-prediction
+        io.artifacthub.package.keywords=mcp,steam
+        io.artifacthub.package.license=LGPL-2.1-only
+        io.artifacthub.package.maintainers=[{"name":"AFCMS","email":"afcm.contact@gmail.com"}]
+
+    secrets:
+      registry-auths: |
+        - registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+  github-packages:
+    name: Publish to GitHub Packages
+    needs: main
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Download NuGet package
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: nuget-package
+          path: artifacts
+
+      - name: Push to GitHub Packages
+        env:
+          PACKAGE_PATH: artifacts/SteamMcp.${{ needs.main.outputs.package-version }}.nupkg
+          NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget push "$PACKAGE_PATH" \
+            --source "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json" \
+            --api-key "$NUGET_API_KEY" \
+            --skip-duplicate
+
+  release:
+    name: Publish to NuGet.org
+    needs:
+      - main
+      - docker
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    environment: nuget-publish
+    permissions:
+      id-token: write
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Download NuGet package
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: nuget-package
+          path: artifacts
+
+      - name: NuGet login
+        uses: NuGet/login@v1.2.0
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to NuGet.org
+        env:
+          PACKAGE_PATH: artifacts/SteamMcp.${{ needs.main.outputs.package-version }}.nupkg
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "$PACKAGE_PATH" \
+            --source https://api.nuget.org/v3/index.json \
+            --api-key "$NUGET_API_KEY" \
+            --skip-duplicate

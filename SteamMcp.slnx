@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SteamMcp.csproj" />
+  <Project Path="tests/SteamMcp.Tests.csproj" />
+</Solution>
