@@ -191,7 +191,20 @@ docker compose -f compose.yaml -f compose.tunnel.yaml config --quiet
 
 The smoke scripts use Bash, curl, and jq on the host (not inside the hardened image). Normal tests use fake Steam communication and need no credentials. Opt into the live library test with `STEAM_MCP_LIVE_TEST_DATA=/absolute/path/to/state dotnet test --solution SteamMcp.slnx -- --filter-method "*OptionalLiveSteamLibrary"`. To test the released tunnel client locally without a hosted tunnel, run its `dev proxy` against your HTTP endpoint and set `STEAM_MCP_TEST_ENDPOINT` to its printed MCP URL for `dotnet test --solution SteamMcp.slnx -- --filter-method "*OptionalTunnelDevProxy"`.
 
-GitHub Actions verifies and packs the tool on pull requests, pushes to `master`, and version tags such as `v0.1.0` or `v0.2.0-rc.1`. Branch and tag pushes publish the package to GitHub Packages and the signed AMD64 image to GHCR. Set the repository variable `DHI_USERNAME` and secret `DHI_TOKEN` to a Docker account and read-only token that can pull the hardened base images. Fork and Dependabot pull requests run the .NET checks without using those credentials.
+Prepare a release by updating the version in the project file, then commit that change before tagging:
+
+```sh
+./scripts/prepare-release.sh 0.1.1
+git add SteamMcp.csproj
+git commit -m "chore: prepare v0.1.1"
+git tag -a v0.1.1 -m "Release v0.1.1"
+git push origin master
+git push origin v0.1.1
+```
+
+The script updates only the project file. Pass a suffix such as `0.2.0-rc.1` for a prerelease and use the matching `v0.2.0-rc.1` tag. CI rejects a tag that doesn't match the version committed in `SteamMcp.csproj`.
+
+GitHub Actions verifies and packs the tool on pull requests, pushes to `master`, and version tags. Branch and tag pushes publish the package to GitHub Packages and the signed AMD64 image to GHCR. Set the repository variable `DHI_USERNAME` and secret `DHI_TOKEN` to a Docker account and read-only token that can pull the hardened base images. Fork and Dependabot pull requests run the .NET checks without using those credentials.
 
 Version-tag pushes also publish the same package to NuGet.org after the image build succeeds. Configure the `nuget-publish` GitHub environment with the `NUGET_USER` secret and a NuGet Trusted Publishing policy for `.github/workflows/ci.yml` and that environment.
 
