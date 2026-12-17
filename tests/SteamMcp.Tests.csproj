@@ -8,7 +8,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="Spectre.Console.Testing" Version="0.57.2" />
     <ProjectReference Include="../SteamMcp.csproj" />
     <Using Include="Xunit" />
